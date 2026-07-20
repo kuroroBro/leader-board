@@ -55,7 +55,7 @@ function renderStandingsRows(rows) {
 }
 
 function renderRecent(entries) {
-  $('recent-count').textContent = entries.length ? `${entries.length} show${entries.length === 1 ? '' : 's'}` : '';
+  $('recent-count').textContent = entries.length ? `${entries.length} game${entries.length === 1 ? '' : 's'}` : '';
   $('recent-list').replaceChildren(...entries.slice(0, 100).map((e) => {
     const row = document.createElement('div'); row.className = 'recent-row';
     const top = document.createElement('div'); top.className = 'top-line';
@@ -83,7 +83,8 @@ function renderStorage() {
     const row = document.createElement('div'); row.className = 'storage-row';
     const label = document.createElement('span');
     label.innerHTML = `<span class="status-dot"></span>`;
-    label.append(`${g.name}: ${s ? s.count : 0} shows`);
+    const count = s ? s.count : 0;
+    label.append(`${g.name}: ${count} game${count === 1 ? '' : 's'}`);
     row.append(label);
     return row;
   }));
@@ -106,7 +107,7 @@ function render() {
   renderStandingsRows(rows);
   renderRecent(withPlayer);
   renderStorage();
-  $('status-line').textContent = `Loaded ${allEntries.length} recorded show${allEntries.length === 1 ? '' : 's'} from ${GAMES.length} game${GAMES.length === 1 ? '' : 's'}.`;
+  $('status-line').textContent = `Loaded ${allEntries.length} recorded game${allEntries.length === 1 ? '' : 's'} across ${GAMES.length} title${GAMES.length === 1 ? '' : 's'}.`;
 }
 
 async function load() {
