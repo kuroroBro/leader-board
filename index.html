@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#12141f"><title>Leader Board</title><link rel="stylesheet" href="css/style.css"></head><body><main id="app">
+<header class="topbar">
+  <div class="brand"><span class="brand-mark">◆</span><h1>Leader Board</h1></div>
+  <p class="tagline">Every finished show, across every game, from this device.</p>
+</header>
+
+<section class="panel filters" aria-label="Filters">
+  <div class="filter-group">
+    <h2>Game</h2>
+    <div id="filter-games" class="chip-row" role="group" aria-label="Filter by game"></div>
+  </div>
+  <div class="filter-group">
+    <h2>When</h2>
+    <div class="chip-row" role="group" aria-label="Filter by date">
+      <button class="chip" data-range="today">Today</button>
+      <button class="chip" data-range="7">Last 7 days</button>
+      <button class="chip" data-range="30">Last 30 days</button>
+      <button class="chip is-active" data-range="all">All time</button>
+    </div>
+    <div class="date-custom">
+      <label>From <input type="date" id="filter-from"></label>
+      <label>To <input type="date" id="filter-to"></label>
+    </div>
+  </div>
+  <div class="filter-group">
+    <h2>Player</h2>
+    <input id="filter-player" class="text-input" type="search" placeholder="Search a name…" aria-label="Filter by player name">
+  </div>
+  <button id="clear-filters-btn" class="btn btn-ghost">Clear filters</button>
+</section>
+
+<p id="status-line" class="status-line" role="status"></p>
+
+<section class="panel" aria-label="Standings">
+  <div class="panel-head"><h2>Standings</h2><small id="standings-count"></small></div>
+  <div class="table-wrap">
+    <table id="standings-table">
+      <thead><tr><th>#</th><th>Player</th><th>Wins</th><th>Played</th><th>Win rate</th></tr></thead>
+      <tbody id="standings-body"></tbody>
+    </table>
+  </div>
+  <p id="standings-empty" class="empty-note hidden">No recorded shows match these filters.</p>
+</section>
+
+<section class="panel" aria-label="Recent results">
+  <div class="panel-head"><h2>Recent results</h2><small id="recent-count"></small></div>
+  <div id="recent-list" class="recent-list"></div>
+  <p id="recent-empty" class="empty-note hidden">No recorded shows match these filters.</p>
+</section>
+
+<section class="panel storage-panel" aria-label="Stored data">
+  <div class="panel-head"><h2>Stored data</h2><small>Lives only in this browser, per game origin.</small></div>
+  <div id="storage-rows" class="storage-rows"></div>
+  <div class="storage-actions">
+    <button id="refresh-btn" class="btn btn-ghost">Refresh</button>
+    <button id="reset-all-btn" class="btn btn-danger">Reset leaderboard</button>
+  </div>
+  <p id="reset-report" class="reset-report hidden"></p>
+</section>
+
+<dialog id="confirm-dialog">
+  <form method="dialog">
+    <h2 id="confirm-title">Are you sure?</h2>
+    <p id="confirm-body"></p>
+    <div class="dialog-actions">
+      <button type="submit" value="cancel" class="btn btn-ghost">Cancel</button>
+      <button type="submit" value="confirm" class="btn btn-danger" id="confirm-ok-btn">Delete</button>
+    </div>
+  </form>
+</dialog>
+
+</main><script type="module" src="js/main.js"></script></body></html>
