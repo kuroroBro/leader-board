@@ -4,12 +4,6 @@
   <p class="tagline">Every finished show, across every game, from this device.</p>
 </header>
 
-<p id="browser-note" class="browser-note hidden">
-  ⚠️ Safari's privacy protections can block this page from reading some games' saved results
-  (any browser on iPhone/iPad is affected too, since Apple requires them all to use Safari's engine).
-  For the complete picture, open this page in Chrome or Firefox on a computer.
-</p>
-
 <section class="panel filters" aria-label="Filters">
   <div class="filter-group">
     <h2>Game</h2>
@@ -55,24 +49,11 @@
 </section>
 
 <section class="panel storage-panel" aria-label="Stored data">
-  <div class="panel-head"><h2>Stored data</h2><small>Lives only in this browser, per game origin.</small></div>
+  <div class="panel-head"><h2>Stored data</h2><small>Shared across every device, via Firestore.</small></div>
   <div id="storage-rows" class="storage-rows"></div>
   <div class="storage-actions">
     <button id="refresh-btn" class="btn btn-ghost">Refresh</button>
-    <button id="reset-all-btn" class="btn btn-danger">Reset leaderboard</button>
   </div>
-  <p id="reset-report" class="reset-report hidden"></p>
 </section>
-
-<dialog id="confirm-dialog">
-  <form method="dialog">
-    <h2 id="confirm-title">Are you sure?</h2>
-    <p id="confirm-body"></p>
-    <div class="dialog-actions">
-      <button type="submit" value="cancel" class="btn btn-ghost">Cancel</button>
-      <button type="submit" value="confirm" class="btn btn-danger" id="confirm-ok-btn">Delete</button>
-    </div>
-  </form>
-</dialog>
 
 </main><script type="module" src="js/main.js"></script></body></html>

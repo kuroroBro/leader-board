@@ -1,9 +1,10 @@
-// Registry of games wired to the Leader Board. Each origin must serve
-// leaderboard-bridge.html (see the setup-leaderboard skill). Adding a game
-// here is the last step of wiring it -- game-side work happens first.
+// Registry of games wired to the Leader Board, used for the game filter
+// chips and display names. No origin needed anymore -- every wired game
+// writes to the same shared Firestore collection (js/firebase-config.js),
+// so the board just reads it directly instead of pulling per-origin.
 export const GAMES = [
-  { id: 'partyof-two', name: 'Party of Two', origin: 'https://partyof-two.gondoit.work' },
-  { id: 'game-house', name: 'Game House', origin: 'https://game-house.gondoit.work' },
-  { id: 'trivia-time', name: 'Trivia Time', origin: 'https://trivia-time.gondoit.work' },
-  { id: 'one-percent', name: 'The One Percent Club', origin: 'https://one-percent.gondoit.work' },
+  { id: 'partyof-two', name: 'Party of Two' },
+  { id: 'game-house', name: 'Game House' },
+  { id: 'trivia-time', name: 'Trivia Time' },
+  { id: 'one-percent', name: 'The One Percent Club' },
 ];

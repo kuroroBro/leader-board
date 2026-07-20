@@ -2,15 +2,21 @@
 
 **Spec**: [spec.md](./spec.md)
 
+Status: v2 (Firestore). See tasks.md's "Migration" section for the full
+history of why the original localStorage/bridge-iframe design (v1) was
+replaced, and the older commits/tasks entries for its architecture if ever
+needed for reference.
+
 ## Technical context
 
 | Area | Choice | Rationale |
 | --- | --- | --- |
 | Runtime | Vanilla ES modules, HTML, CSS | Same static GitHub Pages shape as every game; no build step. |
-| Persistence | `localStorage`, one array per game origin | Data lives on the Host device only, per the spec. |
-| Cross-origin read | Hidden bridge iframe per game + `postMessage` | The only serverless way to aggregate per-origin storage. |
-| Registry | Static `js/games.js` list of `{id, name, origin}` | Adding a game to the board is a one-line, reviewable change. |
-| Tests | Node built-in test runner | Pure merge/dedupe/filter/standings logic tests, no DOM. |
+| Persistence | Firestore, one shared `leaderboardShows` collection | Removes the per-device/cross-origin problem at the root — every device reads/writes the same real database. |
+| Firebase project | Reuses narabu's existing project (`narabu-500814`) | Owner's explicit choice — no dedicated project for this. |
+| SDK loading | Firebase modular SDK via `gstatic.com` CDN ES modules | Keeps this project (and every vendored game copy) build-free, matching the portfolio's zero-bundler convention. |
+| Registry | Static `js/games.js` list of `{id, name}` | Adding a game to the board is a one-line, reviewable change. No `origin` needed — every game shares one collection now. |
+| Tests | Node built-in test runner | Pure merge/dedupe/filter/standings logic tests, no DOM; separately verified against the real Firestore Local Emulator Suite (see tasks.md). |
 | Deploy | `leaderboard.gondoit.work` via CNAME | Matches the portfolio's per-project subdomain convention. |
 
 ## Architecture
@@ -20,19 +26,17 @@ leader-board/
   index.html                       board shell: filters, standings, recent results, storage panel
   css/style.css                    its own visual identity (not a game-house clone)
   js/board.js                      PURE aggregation: merge, dedupe by id, filters, standings math
-  js/games.js                      registry: [{ id, name, origin }]
-  js/bridge-client.js              embeds per-game bridge iframes, request/reply over postMessage,
-                                   timeouts, same-origin direct-read fast path
-  js/main.js                       DOM rendering and filter state only
+  js/games.js                      registry: [{ id, name }]
+  js/firebase-config.js            public Firebase client config + LEADERBOARD_COLLECTION name
+  js/main.js                       Firestore reads (getDocs) + DOM rendering + filter state
   shared/leaderboard-recorder.js   canonical copy of the recorder each game vendors in
-  shared/leaderboard-bridge.html   canonical copy of the bridge page each game vendors in
   tests/board.test.mjs             merge/dedupe/filter/standings tests
   specs/001-leader-board/{spec,plan,tasks}.md
 
 each wired game gains:
-  js/leaderboard.js                vendored recorder, configured with {id, name}
-  leaderboard-bridge.html          vendored bridge page (reads its own origin's key)
-  one call site                    record(...) at the host's over-phase transition
+  js/leaderboard.js                vendored recorder (Firestore addDoc), configured via firebase-config.js
+  js/firebase-config.js            vendored copy of the same public config (relative import from leaderboard.js)
+  one call site                    recordShowResult(...) at the host's over-phase transition
 ```
 
 ## Data flow
@@ -43,42 +47,38 @@ each wired game gains:
    place it computes `winnerIds`/final standings today).
 2. It calls `recordShowResult({game, gameName, players, teams, winners, meta})`
    from the vendored `js/leaderboard.js`.
-3. The recorder stamps `v`, `id` (`<game>-<epochMs>-<rand4>`), `at`, appends
-   to `partyGames.leaderboard.v1` on the game's own origin, trims to the cap
-   (500 entries), and writes back. Every step is wrapped: any storage error
-   logs a warning and returns — the game's own flow is never interrupted.
+3. The recorder builds the entry object (stamps `v`, `at`), and calls
+   `addDoc(collection(db, "leaderboardShows"), entry)`. Firestore assigns
+   the document id. Every step is wrapped: any write failure (offline,
+   network, quota, or a Security Rule rejection) logs a warning and
+   returns — the game's own flow is never interrupted.
 4. Only the Host runs this code path (it lives next to the host-only state
    transition, mirroring how `markQuestionsUsed` is host-only today).
 
-### Aggregating (the board)
+### Reading (the board)
 
-1. `bridge-client.js` walks the registry. For a same-origin entry it reads
-   the key directly. Otherwise it appends a hidden iframe of
-   `<origin>/leaderboard-bridge.html` and posts `{type:"lb:request"}`.
-2. The bridge validates `event.origin` against an allow-list (the board's
-   production origin plus localhost patterns for dev), reads its own key,
-   and replies `{type:"lb:entries", game, entries}`.
-3. Per-game timeout (3s) marks that game "unavailable" in the UI; the board
-   renders whatever arrived.
-4. `board.js` merges all arrays, drops malformed entries (wrong `v`, missing
-   `id`/`game`/`at`/`winners`), dedupes by `id`, and hands the clean list to
-   the filter/standings functions.
+1. `js/main.js` calls `getDocs(collection(db, "leaderboardShows"))` — one
+   query, no per-game fan-out, no timeouts, no per-origin "unavailable"
+   status (there's only one collection to read now).
+2. Each returned document is mapped to `{id: doc.id, ...doc.data()}` and
+   handed to `board.js`'s unchanged `mergeEntries` (validates shape, drops
+   malformed/wrong-version entries, dedupes by id, sorts by `at` desc).
+3. `filterEntries`/`standings`/`gameSummary` operate on that array exactly
+   as before the migration — these functions never knew or cared where the
+   array came from.
 
-### Clearing and reset
+### No clearing/reset
 
-Same channel: `{type:"lb:clear"}` to a bridge clears that origin's key and
-replies with the new (empty) list. The board's storage panel shows per-game
-counts from the latest fetch and refetches after a clear. The full "Reset
-leaderboard" action fans `lb:clear` out to every registered origin and then
-reports per-origin outcomes — an origin whose bridge did not answer within
-the timeout is listed as NOT cleared, never silently assumed clean. Each
-game's vendored recorder additionally exposes `resetShowResults()` so a
-game's own Host settings can offer a local-history reset without the board.
+Firestore Security Rules deny delete outright (`allow delete: if false`).
+There is no reset path anywhere — not on the board, not in any game's
+recorder. See spec.md's US-5 and tasks.md's "No reset" note for the
+reasoning.
 
 ## Pure board logic (`js/board.js`)
 
-No DOM, no storage, no iframes — mirrors the `game.js` convention used by
-every game in the portfolio so it can be tested with Node's test runner.
+Unchanged by the migration. No DOM, no storage, no network — mirrors the
+`game.js` convention used by every game in the portfolio so it can be
+tested with Node's test runner.
 
 ```text
 mergeEntries(arrays)                  -> entries (validated, deduped by id, sorted by at desc)
@@ -92,39 +92,59 @@ Filter semantics: `games` is a set of game ids (empty = all); `from`/`to`
 are inclusive epoch-ms bounds; `player` is a case-insensitive substring
 match against any recorded player name in the entry. Filters AND together.
 
-## Bridge protocol (v1)
+## Firestore Security Rules
 
-| Message | Direction | Payload |
-| --- | --- | --- |
-| `lb:request` | board -> bridge | `{}` |
-| `lb:entries` | bridge -> board | `{game, entries: [...]}` |
-| `lb:clear` | board -> bridge | `{}` (replies with `lb:entries`, now empty) |
+Documented in `README.md` (not deployed by this project — added manually to
+narabu's `firestore.rules` by the owner, since this reuses narabu's shared
+project rather than a dedicated one):
 
-Rules: the bridge answers only allow-listed origins; the board accepts
-replies only from origins in its registry; unknown message types are
-ignored; both sides treat the payload as untrusted (the board re-validates
-every entry regardless of source).
+```
+match /leaderboardShows/{showId} {
+  allow read: if true;
+  allow create: if request.resource.data.keys().hasAll(['v', 'game', 'gameName', 'at', 'players', 'winners'])
+    && request.resource.data.v == 1
+    && request.resource.data.game is string && request.resource.data.game.size() > 0
+    && request.resource.data.players is list
+    && request.resource.data.winners is list;
+  allow update: if false;
+  allow delete: if false;
+}
+```
+
+Mirrors narabu's own `responses` subcollection pattern exactly: public
+read, schema-validated create, no update, no delete. This validates *shape*
+only, not origin or rate — see tasks.md's "Abuse protection" section for
+what was assessed and deliberately deferred (size caps on the rule, API key
+referrer restriction, Firebase App Check), and why none of it blocks
+shipping this for a casual, low-stakes, no-accounts project.
 
 ## Security and privacy notes
 
-- The bridge exposes only leaderboard entries — never resume tokens,
-  settings, or any other key on the game's origin.
-- The origin allow-list is a hardcoded constant in the vendored bridge, not
-  configurable at runtime, so a malicious page cannot request another
-  origin's results.
-- Display names are the only personal data stored; the spec's storage panel
-  gives the Host inspection and deletion.
+- The Firebase client config (`js/firebase-config.js`) is intentionally
+  public — this is standard, correct Firebase practice; security is
+  enforced by the Security Rules above, not by hiding the config.
+- Display names are the only personal data stored anywhere in this design.
+- No accounts, no auth, no PII beyond what a player types as their own
+  display name.
 
 ## Decisions taken
 
-- **Vendored recorder over a shared CDN import**: each game copies
-  `leaderboard-recorder.js` in, exactly like the PeerJS room wrapper is
-  copied per game today. Cross-origin module imports would reintroduce a
-  runtime coupling this portfolio deliberately avoids.
+- **Firestore over the original localStorage + bridge-iframe design**: the
+  bridge design had a real, unfixable-without-a-server flaw (Safari's ITP
+  blocking third-party storage reads — see tasks.md). Firestore removes
+  the cross-origin problem at the root instead of working around it.
+- **Reuse narabu's existing Firebase project, not a dedicated one**:
+  owner's explicit choice, over creating a fresh project.
+- **No reset/delete anywhere**: owner's explicit choice, over either
+  building real backend-gated delete (a Cloud Function) or a weak
+  client-side-passphrase scheme.
+- **Vendored recorder + config over a shared CDN import**: each game
+  copies `leaderboard.js` and `firebase-config.js` in, exactly like the
+  PeerJS room wrapper is copied per game today — keeps every game's
+  dependency footprint self-contained and reviewable per-repo.
 - **Winners by display name, not seat id**: seat ids are meaningless across
   shows; names are what a family leaderboard actually ranks.
-- **Cap of 500 entries per game**: bounded storage with far more history
-  than a party device realistically accumulates.
-- **The board never writes entries**: it is a reader (plus explicit clear).
-  Recording stays inside each game, at the one place a show authoritatively
-  ends.
+- **Basic schema validation now, deeper abuse protection deferred**: size
+  caps, API key referrer restriction, and Firebase App Check were all
+  assessed (see tasks.md) and judged not worth the setup cost/narabu
+  blast-radius for this project's actual stakes today.

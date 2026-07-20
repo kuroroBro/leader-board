@@ -1,28 +1,18 @@
+import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js';
+import { getFirestore, collection, getDocs } from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js';
+import { firebaseConfig, LEADERBOARD_COLLECTION } from './firebase-config.js';
 import { GAMES } from './games.js';
-import { fetchAllEntries, resetAllEntries, resetOneGame } from './bridge-client.js';
 import { mergeEntries, filterEntries, standings, gameSummary } from './board.js';
 
 const $ = (id) => document.getElementById(id);
 
-let allEntries = [];      // merged, validated, all games, unfiltered
-let fetchResults = [];    // [{id, name, ok, entries}] per registered game
-let filters = { games: new Set(), from: null, to: null, player: '' };
-
-// Safari's Intelligent Tracking Prevention blocks the hidden bridge
-// iframes (js/bridge-client.js) from reading a game's localStorage as a
-// third-party context -- confirmed against real Safari (Chrome and
-// Playwright's own WebKit build do NOT reproduce this; it's an
-// Apple-specific heuristic on top of generic WebKit). Every browser on
-// iOS is affected too, since Apple requires them all to use Safari's
-// engine regardless of the app name. No code fix exists for this without
-// a server -- surface it instead of silently under-reporting results.
-function isSafariOrIOS() {
-  const ua = navigator.userAgent;
-  const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (isIOS) return true;
-  return /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(ua);
+function db() {
+  const app = getApps()[0] || initializeApp(firebaseConfig);
+  return getFirestore(app);
 }
-if (isSafariOrIOS()) document.getElementById('browser-note').classList.remove('hidden');
+
+let allEntries = [];      // merged, validated, all games, unfiltered
+let filters = { games: new Set(), from: null, to: null, player: '' };
 
 function dayStartMs(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); }
 function dayEndMs(d) { const x = new Date(d); x.setHours(23, 59, 59, 999); return x.getTime(); }
@@ -81,24 +71,19 @@ function renderRecent(entries) {
   $('recent-empty').classList.toggle('hidden', entries.length > 0);
 }
 
+// Read-only: every wired game shares one Firestore collection now, so
+// there's no per-origin availability to report and no client-side delete
+// (Firestore rules deny it -- see README.md's "Firestore setup" section).
 function renderStorage() {
   const summary = gameSummary(allEntries);
   const byGame = Object.fromEntries(summary.map((s) => [s.game, s]));
-  $('storage-rows').replaceChildren(...fetchResults.map((r) => {
-    const s = byGame[r.id];
-    const row = document.createElement('div'); row.className = 'storage-row' + (r.ok ? '' : ' unavailable');
+  $('storage-rows').replaceChildren(...GAMES.map((g) => {
+    const s = byGame[g.id];
+    const row = document.createElement('div'); row.className = 'storage-row';
     const label = document.createElement('span');
     label.innerHTML = `<span class="status-dot"></span>`;
-    label.append(`${r.name}: ${r.ok ? `${s ? s.count : 0} shows` : 'unavailable'}`);
-    const clearBtn = document.createElement('button'); clearBtn.className = 'btn btn-ghost btn-small'; clearBtn.textContent = 'Clear';
-    clearBtn.disabled = !r.ok || !s || !s.count;
-    clearBtn.onclick = () => confirmThen(`Clear ${r.name}'s history?`, `This deletes ${s ? s.count : 0} recorded show${s && s.count === 1 ? '' : 's'} for ${r.name} on this device. This cannot be undone.`, async () => {
-      const ok = await resetOneGame(GAMES.find((g) => g.id === r.id));
-      $('reset-report').classList.remove('hidden');
-      $('reset-report').textContent = ok ? `Cleared ${r.name}.` : `Could not reach ${r.name} to clear it.`;
-      await load();
-    });
-    row.append(label, clearBtn);
+    label.append(`${g.name}: ${s ? s.count : 0} shows`);
+    row.append(label);
     return row;
   }));
 }
@@ -120,26 +105,20 @@ function render() {
   renderStandingsRows(rows);
   renderRecent(withPlayer);
   renderStorage();
-  const unavailable = fetchResults.filter((r) => !r.ok);
-  $('status-line').innerHTML = unavailable.length
-    ? `<span class="warn">${unavailable.map((r) => r.name).join(', ')} unavailable — showing everything else.</span>`
-    : `Loaded ${allEntries.length} recorded show${allEntries.length === 1 ? '' : 's'} from ${fetchResults.length} game${fetchResults.length === 1 ? '' : 's'}.`;
+  $('status-line').textContent = `Loaded ${allEntries.length} recorded show${allEntries.length === 1 ? '' : 's'} from ${GAMES.length} game${GAMES.length === 1 ? '' : 's'}.`;
 }
 
 async function load() {
   $('status-line').textContent = 'Loading…';
-  const { results, arrays } = await fetchAllEntries(GAMES);
-  fetchResults = results;
-  allEntries = mergeEntries(arrays);
-  render();
-}
-
-function confirmThen(title, body, onConfirm) {
-  const dialog = $('confirm-dialog');
-  $('confirm-title').textContent = title;
-  $('confirm-body').textContent = body;
-  dialog.showModal();
-  dialog.onclose = () => { if (dialog.returnValue === 'confirm') onConfirm(); };
+  try {
+    const snap = await getDocs(collection(db(), LEADERBOARD_COLLECTION));
+    const raw = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    allEntries = mergeEntries([raw]);
+    render();
+  } catch (e) {
+    console.warn('leaderboard: could not load entries', e);
+    $('status-line').innerHTML = `<span class="warn">Could not load the leaderboard right now. Check your connection and try again.</span>`;
+  }
 }
 
 $('filter-player').oninput = (e) => { filters.player = e.target.value; render(); };
@@ -148,18 +127,6 @@ $('filter-to').onchange = () => { document.querySelectorAll('.chip[data-range]')
 document.querySelectorAll('.chip[data-range]').forEach((c) => c.onclick = () => applyPresetRange(c.dataset.range));
 $('clear-filters-btn').onclick = () => { filters = { games: new Set(), from: null, to: null, player: '' }; $('filter-player').value = ''; $('filter-from').value = ''; $('filter-to').value = ''; renderGameChips(); applyPresetRange('all'); };
 $('refresh-btn').onclick = load;
-$('reset-all-btn').onclick = () => {
-  const total = allEntries.length;
-  confirmThen('Reset the entire leaderboard?', `This deletes all ${total} recorded show${total === 1 ? '' : 's'} across every game on this device. This cannot be undone.`, async () => {
-    const results = await resetAllEntries(GAMES);
-    const failed = results.filter((r) => !r.ok);
-    $('reset-report').classList.remove('hidden');
-    $('reset-report').innerHTML = failed.length
-      ? `Reset ${results.length - failed.length}/${results.length} games. <span class="fail">Could not reach: ${failed.map((r) => r.name).join(', ')}.</span>`
-      : `Reset all ${results.length} games.`;
-    await load();
-  });
-};
 
 renderGameChips();
 load();
