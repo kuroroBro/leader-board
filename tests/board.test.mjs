@@ -80,16 +80,41 @@ test('filterEntries combines all provided filters with AND', () => {
   assert.deepEqual(result.map((e) => e.id), ['1']);
 });
 
-test('standings ranks by wins desc, then win rate desc, then name asc', () => {
+test('standings ranks by wins desc, then win rate desc, then name asc, with {sortBy: "wins"}', () => {
+  const entries = [
+    entry({ id: '1', players: [{ name: 'Alice', score: 4 }, { name: 'Bob', score: 2 }], winners: ['Alice'] }),
+    entry({ id: '2', players: [{ name: 'Alice', score: 1 }, { name: 'Bob', score: 4 }], winners: ['Bob'] }),
+    entry({ id: '3', players: [{ name: 'Carol', score: 4 }, { name: 'Bob', score: 1 }], winners: ['Carol'] }),
+  ];
+  const rows = standings(entries, { sortBy: 'wins' });
+  // Alice: 1 win / 2 played = 0.5. Bob: 1 win / 3 played = 0.33. Carol: 1/1 = 1.
+  assert.deepEqual(rows.map((r) => r.name), ['Carol', 'Alice', 'Bob']);
+  assert.equal(rows.find((r) => r.name === 'Bob').played, 3);
+});
+
+test('standings ranks by total points desc by default, then wins desc, then name asc', () => {
   const entries = [
     entry({ id: '1', players: [{ name: 'Alice', score: 4 }, { name: 'Bob', score: 2 }], winners: ['Alice'] }),
     entry({ id: '2', players: [{ name: 'Alice', score: 1 }, { name: 'Bob', score: 4 }], winners: ['Bob'] }),
     entry({ id: '3', players: [{ name: 'Carol', score: 4 }, { name: 'Bob', score: 1 }], winners: ['Carol'] }),
   ];
   const rows = standings(entries);
-  // Alice: 1 win / 2 played = 0.5. Bob: 1 win / 3 played = 0.33. Carol: 1/1 = 1.
-  assert.deepEqual(rows.map((r) => r.name), ['Carol', 'Alice', 'Bob']);
-  assert.equal(rows.find((r) => r.name === 'Bob').played, 3);
+  // Alice: 4+1=5 points. Bob: 2+4+1=7 points. Carol: 4 points.
+  assert.deepEqual(rows.map((r) => r.name), ['Bob', 'Alice', 'Carol']);
+  assert.equal(rows.find((r) => r.name === 'Bob').points, 7);
+  assert.equal(rows.find((r) => r.name === 'Alice').points, 5);
+  assert.equal(rows.find((r) => r.name === 'Carol').points, 4);
+  // Same ranking whether the default is implicit or requested explicitly.
+  assert.deepEqual(standings(entries, { sortBy: 'points' }).map((r) => r.name), ['Bob', 'Alice', 'Carol']);
+});
+
+test('standings breaks a points tie by wins desc, then name asc', () => {
+  const entries = [
+    entry({ id: '1', players: [{ name: 'Zed', score: 5 }], winners: ['Zed'] }),
+    entry({ id: '2', players: [{ name: 'Amy', score: 5 }], winners: [] }),
+  ];
+  const rows = standings(entries, { sortBy: 'points' });
+  assert.deepEqual(rows.map((r) => r.name), ['Zed', 'Amy']);
 });
 
 test('standings merges player names case-insensitively, keeping first-seen display casing', () => {

@@ -56,23 +56,29 @@ export function filterEntries(entries, filters = {}) {
 
 // Ranked player standings: total wins, shows played, win rate. Player
 // names merge case-insensitively (first-seen casing is the display form).
-// Ordered by wins desc, then win rate desc, then name asc.
-export function standings(entries) {
+// `sortBy` picks the ranking: 'points' (default -- total score summed
+// across every recorded show desc, then wins desc, then name asc) or
+// 'wins' (wins desc, then win rate desc, then name asc). Both `wins` and
+// `points` are always computed regardless of `sortBy`, so callers can
+// switch sort order without re-deriving standings from entries again.
+export function standings(entries, { sortBy = 'points' } = {}) {
   const byKey = new Map();
-  const bump = (name, won) => {
+  const bump = (name, won, score) => {
     const key = name.trim().toLowerCase();
     if (!key) return;
     let s = byKey.get(key);
-    if (!s) { s = { name: name.trim(), wins: 0, played: 0 }; byKey.set(key, s); }
+    if (!s) { s = { name: name.trim(), wins: 0, played: 0, points: 0 }; byKey.set(key, s); }
     s.played += 1;
     if (won) s.wins += 1;
+    s.points += Number(score) || 0;
   };
   for (const e of entries) {
     const winnerKeys = new Set((e.winners || []).map((w) => w.trim().toLowerCase()));
-    for (const p of e.players || []) bump(p.name, winnerKeys.has(String(p.name).trim().toLowerCase()));
+    for (const p of e.players || []) bump(p.name, winnerKeys.has(String(p.name).trim().toLowerCase()), p.score);
   }
   const rows = [...byKey.values()].map((s) => ({ ...s, winRate: s.played ? s.wins / s.played : 0 }));
-  rows.sort((a, b) => b.wins - a.wins || b.winRate - a.winRate || a.name.localeCompare(b.name));
+  if (sortBy === 'points') rows.sort((a, b) => b.points - a.points || b.wins - a.wins || a.name.localeCompare(b.name));
+  else rows.sort((a, b) => b.wins - a.wins || b.winRate - a.winRate || a.name.localeCompare(b.name));
   return rows;
 }
 

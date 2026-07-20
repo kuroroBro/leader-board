@@ -33,9 +33,13 @@
 
 <section class="panel" aria-label="Standings">
   <div class="panel-head"><h2>Standings</h2><small id="standings-count"></small></div>
+  <div class="chip-row" role="group" aria-label="Rank standings by">
+    <button class="chip is-active" data-sort="points">By Total Points</button>
+    <button class="chip" data-sort="wins">By Wins</button>
+  </div>
   <div class="table-wrap">
     <table id="standings-table">
-      <thead><tr><th>#</th><th>Player</th><th>Wins</th><th>Played</th><th>Win rate</th></tr></thead>
+      <thead><tr><th>#</th><th>Player</th><th>Points</th><th>Wins</th><th>Played</th><th>Win rate</th></tr></thead>
       <tbody id="standings-body"></tbody>
     </table>
   </div>

@@ -81,8 +81,10 @@ Acceptance criteria:
   merges/dedupes by document id.
 - If the read fails (offline, misconfigured rule), the board shows a plain
   status message — never a blank page or a crash.
-- The default view is a ranked player standings table: total wins, total
-  shows played, and win rate per player display name, most wins first.
+- The standings table shows each player's total points, wins, shows played,
+  and win rate. It can be ranked by total points (default) or by wins —
+  a toggle switches between them without reloading; whichever isn't active
+  is still visible as a column either way.
 - A recent-results view lists individual finished shows (game, date,
   players, scores, winners), newest first.
 

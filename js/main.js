@@ -13,6 +13,7 @@ function db() {
 
 let allEntries = [];      // merged, validated, all games, unfiltered
 let filters = { games: new Set(), from: null, to: null, player: '' };
+let standingsSortBy = 'points';
 
 function dayStartMs(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); }
 function dayEndMs(d) { const x = new Date(d); x.setHours(23, 59, 59, 999); return x.getTime(); }
@@ -46,7 +47,7 @@ function renderStandingsRows(rows) {
   $('standings-body').replaceChildren(...rows.map((r, i) => {
     const tr = document.createElement('tr');
     const pct = Math.round(r.winRate * 100);
-    tr.innerHTML = `<td class="rank">${i + 1}</td><td class="name"><span class="medal">${medal(i)}</span></td><td class="num">${r.wins}</td><td class="num">${r.played}</td><td class="num">${pct}%</td>`;
+    tr.innerHTML = `<td class="rank">${i + 1}</td><td class="name"><span class="medal">${medal(i)}</span></td><td class="num">${r.points}</td><td class="num">${r.wins}</td><td class="num">${r.played}</td><td class="num">${pct}%</td>`;
     tr.querySelector('.name').append(r.name);
     return tr;
   }));
@@ -101,7 +102,7 @@ function render() {
   // narrowed by name.
   const gameAndDate = filterEntries(allEntries, { games: filters.games, from: filters.from, to: filters.to });
   const withPlayer = filterEntries(allEntries, currentFilters());
-  const rows = standings(gameAndDate).filter((r) => !filters.player || r.name.toLowerCase().includes(filters.player.trim().toLowerCase()));
+  const rows = standings(gameAndDate, { sortBy: standingsSortBy }).filter((r) => !filters.player || r.name.toLowerCase().includes(filters.player.trim().toLowerCase()));
   renderStandingsRows(rows);
   renderRecent(withPlayer);
   renderStorage();
@@ -125,6 +126,11 @@ $('filter-player').oninput = (e) => { filters.player = e.target.value; render();
 $('filter-from').onchange = () => { document.querySelectorAll('.chip[data-range]').forEach((c) => c.classList.remove('is-active')); filters.from = $('filter-from').value ? dayStartMs($('filter-from').value) : null; render(); };
 $('filter-to').onchange = () => { document.querySelectorAll('.chip[data-range]').forEach((c) => c.classList.remove('is-active')); filters.to = $('filter-to').value ? dayEndMs($('filter-to').value) : null; render(); };
 document.querySelectorAll('.chip[data-range]').forEach((c) => c.onclick = () => applyPresetRange(c.dataset.range));
+document.querySelectorAll('.chip[data-sort]').forEach((c) => c.onclick = () => {
+  standingsSortBy = c.dataset.sort;
+  document.querySelectorAll('.chip[data-sort]').forEach((x) => x.classList.toggle('is-active', x === c));
+  render();
+});
 $('clear-filters-btn').onclick = () => { filters = { games: new Set(), from: null, to: null, player: '' }; $('filter-player').value = ''; $('filter-from').value = ''; $('filter-to').value = ''; renderGameChips(); applyPresetRange('all'); };
 $('refresh-btn').onclick = load;
 

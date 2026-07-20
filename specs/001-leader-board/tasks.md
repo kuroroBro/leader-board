@@ -159,7 +159,22 @@ if/when actual abuse is ever observed:
 ## Board site (Firestore-era)
 
 - [x] `js/board.js` (pure): `mergeEntries`, `filterEntries`, `standings`,
-      `gameSummary`, unchanged by the migration. 12/12 unit tests passing.
+      `gameSummary`. 14/14 unit tests passing.
+- [x] Standings ranking toggle (2026-07-21, owner request): `standings()`
+      takes a `{sortBy}` option — `'points'` (total score summed across
+      every recorded show, default) or `'wins'` — and always computes both
+      metrics regardless of which is active, so the UI can switch without
+      re-deriving from entries. Two chips above the standings table
+      ("By Total Points" / "By Wins") toggle `js/main.js`'s local
+      `standingsSortBy` and re-render; a new Points column shows the
+      total either way. Live-verified with Playwright (mocked Firestore
+      responses, since the real collection is still empty pending the
+      security rule): default view and column values correct, toggling
+      re-sorts and updates the active chip, switching back restores the
+      original order — including a case where the "By Wins" tiebreak
+      (win rate, since raw win counts were tied) correctly produced a
+      non-alphabetical order, which the test initially got wrong before
+      the assertion was fixed to match the actual (correct) tiebreak rule.
 - [x] `js/games.js` registry: all four wired games registered.
 - [x] `index.html` + `js/main.js`: filter bar (game multi-select, date
       presets + custom from/to, player search), ranked standings table,
