@@ -8,6 +8,22 @@ let allEntries = [];      // merged, validated, all games, unfiltered
 let fetchResults = [];    // [{id, name, ok, entries}] per registered game
 let filters = { games: new Set(), from: null, to: null, player: '' };
 
+// Safari's Intelligent Tracking Prevention blocks the hidden bridge
+// iframes (js/bridge-client.js) from reading a game's localStorage as a
+// third-party context -- confirmed against real Safari (Chrome and
+// Playwright's own WebKit build do NOT reproduce this; it's an
+// Apple-specific heuristic on top of generic WebKit). Every browser on
+// iOS is affected too, since Apple requires them all to use Safari's
+// engine regardless of the app name. No code fix exists for this without
+// a server -- surface it instead of silently under-reporting results.
+function isSafariOrIOS() {
+  const ua = navigator.userAgent;
+  const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIOS) return true;
+  return /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(ua);
+}
+if (isSafariOrIOS()) document.getElementById('browser-note').classList.remove('hidden');
+
 function dayStartMs(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); }
 function dayEndMs(d) { const x = new Date(d); x.setHours(23, 59, 59, 999); return x.getTime(); }
 

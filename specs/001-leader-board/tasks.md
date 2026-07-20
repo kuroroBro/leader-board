@@ -140,6 +140,38 @@ second `newPage()` at the same origin, but visible once both came from
 `context.newPage()` instead -- and the third-party-iframe bridge worked
 correctly once that was fixed, no architecture change needed.
 
+## Known limitation: Safari blocks the bridge (2026-07-20)
+
+An owner report ("played on Safari, points never showed up on the board")
+confirmed a real gap: **Safari's Intelligent Tracking Prevention blocks the
+hidden bridge iframes from reading a game's localStorage as a third-party
+context.** Recording itself still works fine (that's first-party, same-
+origin, on the game's own page) -- it's specifically the board's
+cross-origin *read* that Safari refuses. Every browser on iOS is affected
+too, since Apple requires all of them to use Safari's WebKit engine and its
+ITP behavior, regardless of the app's name.
+
+This was NOT caught by live-testing during implementation because
+Playwright's own WebKit build does not reproduce Safari's ITP heuristics
+(confirmed directly: the exact same production flow that fails on real
+Safari passed cleanly under Playwright's WebKit). Chromium and Playwright's
+WebKit are not sufficient proxies for this class of bug; only real Safari
+(or a device lab) would have caught it.
+
+- [x] Added a visible warning banner (`#browser-note` in `index.html`,
+      shown/hidden via a UA-based `isSafariOrIOS()` check in `js/main.js`)
+      telling Safari/iOS visitors their results may be incomplete and to
+      use Chrome or Firefox on a computer for the full picture. This is a
+      disclosure, not a fix -- there is no serverless way to give Safari's
+      bridge iframe first-party storage access.
+- [ ] No actual fix implemented yet. Possible real fixes, none attempted:
+      the Storage Access API (`document.requestStorageAccess()`) can grant
+      a cross-origin iframe first-party-equivalent access, but only after
+      a direct user gesture on that iframe's own origin -- awkward for a
+      dashboard that aggregates many origins at once. A small server-side
+      relay would sidestep the whole problem but breaks the "no server"
+      constraint this project was explicitly built around.
+
 ## Open decisions before implementation
 
 - [ ] Confirm whether team-based games should ALSO rank teams on the board
