@@ -54,9 +54,15 @@ function renderStandingsRows(rows) {
   $('standings-empty').classList.toggle('hidden', rows.length > 0);
 }
 
+const RECENT_LIMIT = 3;
+
 function renderRecent(entries) {
-  $('recent-count').textContent = entries.length ? `${entries.length} game${entries.length === 1 ? '' : 's'}` : '';
-  $('recent-list').replaceChildren(...entries.slice(0, 100).map((e) => {
+  $('recent-count').textContent = entries.length
+    ? entries.length > RECENT_LIMIT
+      ? `last ${RECENT_LIMIT} of ${entries.length} game${entries.length === 1 ? '' : 's'}`
+      : `${entries.length} game${entries.length === 1 ? '' : 's'}`
+    : '';
+  $('recent-list').replaceChildren(...entries.slice(0, RECENT_LIMIT).map((e) => {
     const row = document.createElement('div'); row.className = 'recent-row';
     const top = document.createElement('div'); top.className = 'top-line';
     const gameName = document.createElement('span'); gameName.className = 'game-name'; gameName.textContent = e.gameName || e.game;

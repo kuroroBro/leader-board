@@ -85,8 +85,10 @@ Acceptance criteria:
   and win rate. It can be ranked by total points (default) or by wins —
   a toggle switches between them without reloading; whichever isn't active
   is still visible as a column either way.
-- A recent-results view lists individual finished shows (game, date,
-  players, scores, winners), newest first.
+- A recent-results view lists the 3 most recently finished shows matching
+  the active filters (game, date, players, scores, winners), newest first.
+  If more than 3 shows match, the panel says how many are hidden (e.g.
+  "last 3 of 12 games").
 
 ### US-3: Filter the leaderboard
 
@@ -147,6 +149,10 @@ an in-app feature.
 - Deep abuse protection (rate limiting, Firebase App Check) — assessed and
   deliberately deferred; see tasks.md's "Abuse protection" section for the
   reasoning and what a future pass would add.
+- Read optimization (`limit()`/`orderBy` queries, pre-aggregated stats,
+  persistent local cache) — the board currently reads the whole
+  `leaderboardShows` collection on every load; assessed and deliberately
+  deferred, see tasks.md's "Read optimization" section.
 
 ## Recorded entry schema (v1)
 

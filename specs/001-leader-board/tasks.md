@@ -156,6 +156,38 @@ if/when actual abuse is ever observed:
       or narabu blast-radius for this project's actual stakes today;
       revisit only if real abuse is observed.
 
+### Read optimization: assessed, not implemented (owner decision, 2026-07-21)
+
+`js/main.js`'s `load()` does a single unfiltered
+`getDocs(collection(db, LEADERBOARD_COLLECTION))` — a full collection scan
+on every page load and every "Refresh" click, no `limit()`, no `orderBy`
+pushed to Firestore, no pagination, no persistent local cache. Every
+visitor downloads every game ever recorded, even when only the 3-entry
+recent-results list or one filtered game is actually shown. Assessed as
+**not worth optimizing today**: Firestore's free tier is 50k reads/day, and
+this is a casual, low-volume leaderboard (realistically dozens to a few
+hundred entries over its life, occasional visits) — well within that
+budget. Flagged here for if/when the collection or traffic actually grows:
+
+- [ ] A `limit()` + `orderBy('at', 'desc')` query would cheaply bound reads
+      for the recent-results view specifically. Does **not** help
+      standings, which needs the full history to compute correct lifetime
+      wins/points per player — a limited query would silently under-count
+      anyone whose games fall outside the window.
+- [ ] To actually reduce standings' read cost would need either paginated
+      merging (more round trips, more complexity, same total reads) or a
+      separate pre-aggregated per-player stats collection kept in sync via
+      Cloud Functions or client-side read-modify-write on each recorded
+      show (the latter has real race-condition risk under concurrent
+      writes, though unlikely at this project's scale). Not attempted.
+- [ ] Firestore's SDK-level persistent local cache (`persistentLocalCache`,
+      already used by narabu's own client) was not enabled here — would
+      let repeat visits on the same device serve from IndexedDB instead of
+      always hitting the network. Cheap to add later if it matters.
+
+Revisit only if the collection grows into the thousands of entries or
+traffic increases meaningfully; not a launch blocker at today's scale.
+
 ## Board site (Firestore-era)
 
 - [x] `js/board.js` (pure): `mergeEntries`, `filterEntries`, `standings`,
@@ -191,6 +223,15 @@ if/when actual abuse is ever observed:
 - [x] `tests/board.test.mjs`: merge/dedupe by id, malformed-entry
       rejection, each filter alone and combined, standings ordering and
       case-insensitive name merge, empty-result behavior. 12/12 passing.
+- [x] Recent-results capped at 3 (2026-07-21, owner request): `js/main.js`
+      renders only the 3 newest matching entries instead of up to 100; the
+      panel's count label switches to "last 3 of N games" once more than 3
+      entries match, or a plain "N games" at or below the cap. `load()`
+      itself is unchanged — it still fetches the whole collection so
+      standings stay accurate — this only trims what's *rendered* in the
+      recent-results list. Live-verified with Playwright (5 mocked entries,
+      confirmed exactly 3 render newest-first and the label reads
+      "last 3 of 5 games").
 
 ## Wiring the games (use the `setup-leaderboard` skill per game)
 
